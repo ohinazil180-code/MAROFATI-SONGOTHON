@@ -1,6 +1,0 @@
-{
-  "summary":  "End-to-end audit and stabilization plan for Marfoti Sangathan covering top-visible Email and Google authentication, Stream Chat/Video fixes with Firestore 1:1 chat fallback, EXIF/memory-safe ImgBB image uploads, and an interactive Live System & API Diagnostics screen.",
-  "updatedAt":  "2026-12-12T14:45:23.192999448Z",
-  "requestFeedback":  true,
-  "userFacing":  true
-}
