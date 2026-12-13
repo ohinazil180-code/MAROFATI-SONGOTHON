@@ -3,157 +3,89 @@ name: Android Build and Release
 on:
   push:
     branches: [ "main", "master" ]
-    tags:
-      - 'v*'
+    tags: [ "v*" ]
   pull_request:
     branches: [ "main", "master" ]
-  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
   build:
-    name: Build Debug APK
+    name: Build APK
     runs-on: ubuntu-latest
-
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'temurin'
-        java-version: '17'
-        cache: 'gradle'
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
+      - name: Prepare config files
+        run: |
+          cp .env.example .env
+          mkdir -p app/src/debug app/src/release
+          if [ -f app/google-services.json ]; then
+            cp app/google-services.json app/src/debug/google-services.json
+            cp app/google-services.json app/src/release/google-services.json
+          fi
 
-    - name: Accept Android SDK licenses
-      run: yes | sdkmanager --licenses || true
+      - name: Restore debug keystore
+        run: base64 -d debug.keystore.base64 > debug.keystore
 
-    - name: Setup environment and Google Services
-      run: |
-        cp .env.example .env
-        mkdir -p app/src/debug app/src/release
-        if [ -f app/google-services.json ]; then
-          cp app/google-services.json app/src/debug/google-services.json
-          cp app/google-services.json app/src/release/google-services.json
-        fi
+      - name: Make gradlew executable
+        run: chmod +x gradlew
 
-    - name: Prepare Debug Keystore
-      run: |
-        if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
-          echo "Decoding debug.keystore from debug.keystore.base64..."
-          base64 -d debug.keystore.base64 > debug.keystore
-        fi
-        if [ ! -f debug.keystore ]; then
-          echo "Generating debug.keystore..."
-          keytool -genkey -v -keystore ./debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-        fi
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --stacktrace
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
-
-    - name: Build Debug APK with Gradle
-      run: ./gradlew assembleDebug --stacktrace
-
-    - name: Verify Debug APK
-      run: |
-        if [ ! -f app/build/outputs/apk/debug/app-debug.apk ]; then
-          echo "Debug APK missing!"
-          exit 1
-        fi
-        echo "Debug APK built successfully at app/build/outputs/apk/debug/app-debug.apk"
-
-    - name: Upload Debug APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: app-debug
-        path: app/build/outputs/apk/debug/app-debug.apk
-        if-no-files-found: error
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
 
   release:
     needs: build
-    name: Build & Publish Release APK
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-    - name: Set up JDK 17
-      uses: actions/setup-java@v4
-      with:
-        distribution: 'temurin'
-        java-version: '17'
-        cache: 'gradle'
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
 
-    - name: Setup Android SDK
-      uses: android-actions/setup-android@v3
+      - name: Prepare config files
+        run: |
+          cp .env.example .env
+          mkdir -p app/src/debug app/src/release
+          if [ -f app/google-services.json ]; then
+            cp app/google-services.json app/src/debug/google-services.json
+            cp app/google-services.json app/src/release/google-services.json
+          fi
 
-    - name: Accept Android SDK licenses
-      run: yes | sdkmanager --licenses || true
+      - name: Restore debug keystore
+        run: base64 -d debug.keystore.base64 > debug.keystore
 
-    - name: Setup environment and Google Services
-      run: |
-        cp .env.example .env
-        mkdir -p app/src/debug app/src/release
-        if [ -f app/google-services.json ]; then
-          cp app/google-services.json app/src/debug/google-services.json
-          cp app/google-services.json app/src/release/google-services.json
-        fi
+      - name: Make gradlew executable
+        run: chmod +x gradlew
 
-    - name: Prepare Release Keystore
-      env:
-        SECRET_KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
-      run: |
-        if [ -n "$SECRET_KEYSTORE_PATH" ] && [ -f "$SECRET_KEYSTORE_PATH" ]; then
-          echo "Using configured release keystore from secrets."
-        elif [ -f my-upload-key.jks ]; then
-          echo "my-upload-key.jks found in workspace."
-        else
-          echo "Generating fallback release keystore with alias 'upload'..."
-          keytool -genkey -v -keystore my-upload-key.jks -alias upload -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Release Fallback,O=Android,C=US"
-        fi
+      - name: Build Release APK
+        run: ./gradlew assembleRelease --stacktrace
 
-    - name: Grant execute permission for gradlew
-      run: chmod +x gradlew
-
-    - name: Build Release APK with Gradle
-      env:
-        KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH || '$GITHUB_WORKSPACE/my-upload-key.jks' }}
-        STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || 'android' }}
-        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD || 'android' }}
-      run: |
-        if [ -z "${{ secrets.KEYSTORE_PATH }}" ]; then
-          export KEYSTORE_PATH="$(pwd)/my-upload-key.jks"
-        fi
-        ./gradlew assembleRelease --stacktrace
-
-    - name: Verify Release APK
-      run: |
-        RELEASE_APK=$(find app/build/outputs/apk/release -type f -name "*.apk" | head -n 1)
-        if [ -z "$RELEASE_APK" ]; then
-          echo "Release APK not found!"
-          exit 1
-        fi
-        echo "Release APK found: $RELEASE_APK"
-
-    - name: Upload Release APK Artifact
-      uses: actions/upload-artifact@v4
-      with:
-        name: app-release
-        path: app/build/outputs/apk/release/*.apk
-        if-no-files-found: error
-
-    - name: Create GitHub Release
-      if: startsWith(github.ref, 'refs/tags/v')
-      uses: softprops/action-gh-release@v2
-      with:
-        files: app/build/outputs/apk/release/*.apk
-        generate_release_notes: true
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
