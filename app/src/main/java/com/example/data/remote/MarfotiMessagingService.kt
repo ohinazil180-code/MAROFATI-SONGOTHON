@@ -19,6 +19,7 @@ class MarfotiMessagingService : FirebaseMessagingService() {
         NotificationChannels.ensureNotificationChannels(applicationContext)
     }
 
+    @Suppress("DEPRECATION")
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         Log.d(TAG, "FCM token refreshed")

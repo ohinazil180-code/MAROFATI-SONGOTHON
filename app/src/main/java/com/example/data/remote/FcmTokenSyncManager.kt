@@ -35,6 +35,7 @@ object FcmTokenSyncManager {
         _pendingDeepLink.value = null
     }
 
+    @Suppress("DEPRECATION")
     suspend fun syncForSignedInUser(
         context: Context,
         profile: UserProfile,

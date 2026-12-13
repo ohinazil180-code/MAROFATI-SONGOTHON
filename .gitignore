@@ -20,5 +20,6 @@ debug.keystore
 *-debug.log
 .build-outputs/
 app/build/
+*.jks
 
 
