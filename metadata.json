@@ -1,0 +1,6 @@
+{
+  "name": "মারফতি সংগঠন",
+  "description": "মানবতার সেবায় ও সমাজকল্যাণে নিবেদিত মারফতি সংগঠন অ্যান্ড্রয়েড অ্যাপ্লিকেশন।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

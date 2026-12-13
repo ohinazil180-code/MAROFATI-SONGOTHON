@@ -1,0 +1,842 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Core Primitives ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function orgId() {
+      return 'marfoti_sangathan';
+    }
+
+    function isSuperAdminEmail() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'rahimabashir1990@gmail.com';
+    }
+
+    function userDocExists() {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn() && (
+        isSuperAdminEmail() ||
+        (userDocExists() && userDoc().role == 'super_admin' && userDoc().status == 'active') ||
+        (exists(/databases/$(database)/documents/organizations/marfoti_sangathan) &&
+         get(/databases/$(database)/documents/organizations/marfoti_sangathan).data.superAdminUid == request.auth.uid)
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || (
+        isSignedIn() &&
+        userDocExists() &&
+        userDoc().organizationId == orgId() &&
+        userDoc().status == 'active' &&
+        (userDoc().role == 'admin' || userDoc().role == 'super_admin')
+      );
+    }
+
+    function hasPermission(perm) {
+      return isSuperAdmin() || (
+        isAdmin() &&
+        userDoc().permissions is list &&
+        perm in userDoc().permissions
+      );
+    }
+
+    function isStringBounded(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalStringBounded(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidStringList(val, maxItems) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || val[0] is string);
+    }
+
+    function isValidTimestamp(val) {
+      return val is timestamp && val <= request.time;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidOrganization(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.name, 1, 120) &&
+             isOptionalStringBounded(data, 'tagline', 300) &&
+             isOptionalStringBounded(data, 'motto', 200) &&
+             isOptionalStringBounded(data, 'superAdminUid', 128) &&
+             (!('totalMembers' in data) || (data.totalMembers is int && data.totalMembers >= 0)) &&
+             (!('totalVolunteers' in data) || (data.totalVolunteers is int && data.totalVolunteers >= 0)) &&
+             (!('activeServices' in data) || (data.activeServices is int && data.activeServices >= 0)) &&
+             (!('completedActivities' in data) || (data.completedActivities is int && data.completedActivities >= 0)) &&
+             (!('openBloodRequests' in data) || (data.openBloodRequests is int && data.openBloodRequests >= 0)) &&
+             (!('totalContributions' in data) || (data.totalContributions is number && data.totalContributions >= 0)) &&
+             (!('totalDonations' in data) || (data.totalDonations is number && data.totalDonations >= 0)) &&
+             (!('totalExpenses' in data) || (data.totalExpenses is number && data.totalExpenses >= 0)) &&
+             (!('currentBalance' in data) || data.currentBalance is number) &&
+             (!('dailyGeminiLimit' in data) || (data.dailyGeminiLimit is int && data.dailyGeminiLimit >= 1 && data.dailyGeminiLimit <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidUserProfile(data) {
+      return isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.name, 1, 100) &&
+             isStringBounded(data.email, 3, 150) &&
+             isStringBounded(data.phone, 5, 30) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isOptionalStringBounded(data, 'fcmToken', 512) &&
+             (!('notifyBlood' in data) || data.notifyBlood is bool) &&
+             (!('notifyMessages' in data) || data.notifyMessages is bool) &&
+             (!('notifyAnnouncements' in data) || data.notifyAnnouncements is bool) &&
+             data.organizationId == orgId() &&
+             data.role in ['member', 'admin', 'super_admin'] &&
+             isValidStringList(data.permissions, 20) &&
+             data.status in ['active', 'inactive', 'pending'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatDirectory(data) {
+      return isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.name, 1, 100) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isOptionalStringBounded(data, 'positionTitle', 100) &&
+             data.role in ['member', 'admin', 'super_admin'] &&
+             data.status in ['active', 'inactive'] &&
+             data.organizationId == orgId() &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMember(data) {
+      return data.organizationId == orgId() &&
+             isOptionalStringBounded(data, 'userId', 128) &&
+             isStringBounded(data.name, 1, 100) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isStringBounded(data.phone, 5, 30) &&
+             isOptionalStringBounded(data, 'email', 150) &&
+             isStringBounded(data.bloodGroup, 1, 10) &&
+             isStringBounded(data.position, 1, 100) &&
+             isStringBounded(data.joiningDate, 1, 40) &&
+             isOptionalStringBounded(data, 'address', 300) &&
+             data.status in ['active', 'inactive'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMemberPublic(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.name, 1, 100) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isStringBounded(data.bloodGroup, 1, 10) &&
+             isStringBounded(data.position, 1, 100) &&
+             isOptionalStringBounded(data, 'joiningDate', 40) &&
+             data.status in ['active', 'inactive'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPosition(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 100) &&
+             isOptionalStringBounded(data, 'description', 300) &&
+             data.rank is int && data.rank >= 0 && data.rank <= 1000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVolunteer(data) {
+      return data.organizationId == orgId() &&
+             isOptionalStringBounded(data, 'userId', 128) &&
+             isStringBounded(data.name, 1, 100) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isStringBounded(data.phone, 5, 30) &&
+             isStringBounded(data.skills, 1, 200) &&
+             isStringBounded(data.availability, 1, 100) &&
+             isStringBounded(data.bloodGroup, 1, 10) &&
+             isStringBounded(data.joiningDate, 1, 40) &&
+             data.status in ['active', 'inactive'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceCategory(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 120) &&
+             isStringBounded(data.titleBn, 1, 120) &&
+             isOptionalStringBounded(data, 'description', 400) &&
+             isStringBounded(data.iconKey, 1, 50) &&
+             data.active is bool &&
+             data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 500 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceRequest(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.requesterName, 1, 100) &&
+             isOptionalStringBounded(data, 'serviceId', 128) &&
+             isStringBounded(data.serviceTitle, 1, 120) &&
+             isStringBounded(data.details, 3, 1000) &&
+             isOptionalStringBounded(data, 'location', 200) &&
+             isStringBounded(data.contactPhone, 5, 30) &&
+             data.status in ['pending', 'in_progress', 'completed', 'rejected'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBloodDonor(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.donorName, 1, 100) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isStringBounded(data.bloodGroup, 1, 10) &&
+             isStringBounded(data.phone, 5, 30) &&
+             data.donationCount is int && data.donationCount >= 0 && data.donationCount <= 500 &&
+             isOptionalStringBounded(data, 'lastDonation', 40) &&
+             data.available is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBloodRequest(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.patientName, 1, 120) &&
+             isStringBounded(data.bloodGroup, 1, 10) &&
+             isStringBounded(data.hospital, 1, 150) &&
+             isStringBounded(data.location, 1, 200) &&
+             isStringBounded(data.requiredDate, 1, 40) &&
+             data.units is int && data.units >= 1 && data.units <= 50 &&
+             isStringBounded(data.contact, 5, 30) &&
+             data.urgency in ['normal', 'urgent', 'critical'] &&
+             data.status in ['open', 'fulfilled', 'cancelled'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidMedicalCase(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.patientName, 1, 120) &&
+             isStringBounded(data.diagnosis, 2, 500) &&
+             isStringBounded(data.hospital, 1, 150) &&
+             data.estimatedCost is number && data.estimatedCost >= 0 &&
+             isStringBounded(data.contactPhone, 5, 30) &&
+             isOptionalStringBounded(data, 'documentUrl', 500) &&
+             data.status in ['pending', 'approved', 'completed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidActivity(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 160) &&
+             isStringBounded(data.description, 1, 2000) &&
+             isStringBounded(data.category, 1, 100) &&
+             isOptionalStringBounded(data, 'imageUrl', 500) &&
+             isStringBounded(data.date, 1, 40) &&
+             isStringBounded(data.location, 1, 200) &&
+             data.participants is int && data.participants >= 0 &&
+             data.beneficiaries is int && data.beneficiaries >= 0 &&
+             data.budget is number && data.budget >= 0 &&
+             data.status in ['ongoing', 'completed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidContribution(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.memberName, 1, 100) &&
+             data.expectedAmount is number && data.expectedAmount >= 0 &&
+             data.paidAmount is number && data.paidAmount >= 0 &&
+             data.dueAmount is number && data.dueAmount >= 0 &&
+             isStringBounded(data.month, 1, 40) &&
+             isStringBounded(data.paymentDate, 1, 40) &&
+             isStringBounded(data.paymentMethod, 1, 60) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidDonation(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.donorName, 1, 100) &&
+             data.amount is number && data.amount > 0 &&
+             isStringBounded(data.purpose, 1, 200) &&
+             isStringBounded(data.paymentMethod, 1, 60) &&
+             isStringBounded(data.donationDate, 1, 40) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidExpense(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 150) &&
+             isStringBounded(data.category, 1, 100) &&
+             data.amount is number && data.amount > 0 &&
+             isStringBounded(data.expenseDate, 1, 40) &&
+             isStringBounded(data.approvedBy, 1, 100) &&
+             isOptionalStringBounded(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidEvent(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 150) &&
+             isStringBounded(data.description, 1, 1000) &&
+             data.eventType in ['meeting', 'event', 'activity_update'] &&
+             isStringBounded(data.date, 1, 40) &&
+             isOptionalStringBounded(data, 'time', 40) &&
+             isStringBounded(data.location, 1, 200) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotice(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 160) &&
+             isStringBounded(data.body, 1, 2000) &&
+             data.noticeType in ['notice', 'announcement', 'meeting', 'event', 'activity_update'] &&
+             isStringBounded(data.authorName, 1, 100) &&
+             data.pinned is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConversation(data) {
+      return data.organizationId == orgId() &&
+             isValidStringList(data.participantIds, 10) &&
+             data.participantIds.size() >= 2 &&
+             isStringBounded(data.lastMessage, 0, 1000) &&
+             isStringBounded(data.lastSenderId, 1, 128) &&
+             isValidStringList(data.unreadBy, 10) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data) {
+      return data.organizationId == orgId() &&
+             isValidId(data.conversationId) &&
+             isValidStringList(data.participantIds, 10) &&
+             data.participantIds.size() >= 2 &&
+             isStringBounded(data.senderId, 1, 128) &&
+             isStringBounded(data.senderName, 1, 100) &&
+             isOptionalStringBounded(data, 'text', 2000) &&
+             isOptionalStringBounded(data, 'imageUrl', 500) &&
+             isValidStringList(data.seenBy, 10) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidGroupCall(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.title, 1, 120) &&
+             isStringBounded(data.hostId, 1, 128) &&
+             isStringBounded(data.hostName, 1, 100) &&
+             data.callType in ['audio', 'video'] &&
+             isValidStringList(data.activeParticipantIds, 30) &&
+             data.status in ['active', 'ended'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.targetUserId, 1, 128) &&
+             isStringBounded(data.title, 1, 160) &&
+             isStringBounded(data.body, 1, 500) &&
+             data.category in ['message', 'blood', 'notice', 'event', 'service', 'payment', 'announcement'] &&
+             isValidStringList(data.readBy, 200) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAiUsage(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.dateKey, 8, 16) &&
+             data.geminiCount is int && data.geminiCount >= 0 && data.geminiCount <= 10000 &&
+             data.ollamaCount is int && data.ollamaCount >= 0 && data.ollamaCount <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVolunteerPublic(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.name, 1, 100) &&
+             isOptionalStringBounded(data, 'photoURL', 500) &&
+             isStringBounded(data.skills, 1, 200) &&
+             isStringBounded(data.availability, 1, 100) &&
+             isOptionalStringBounded(data, 'bloodGroup', 10) &&
+             isOptionalStringBounded(data, 'joiningDate', 40) &&
+             data.status in ['active', 'inactive'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidZakatRecord(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.donorName, 1, 100) &&
+             data.category in ['zakat', 'sadaqah', 'fitrah'] &&
+             data.netWealth is number && data.netWealth >= 0 &&
+             data.calculatedZakat is number && data.calculatedZakat >= 0 &&
+             data.amount is number && data.amount > 0 &&
+             isOptionalStringBounded(data, 'notes', 400) &&
+             data.status in ['pledged', 'verified'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReliefDistribution(data) {
+      return data.organizationId == orgId() &&
+             isStringBounded(data.userId, 1, 128) &&
+             isStringBounded(data.reporterName, 1, 100) &&
+             isStringBounded(data.beneficiaryName, 1, 120) &&
+             isOptionalStringBounded(data, 'contactSuffix', 20) &&
+             data.familySize is int && data.familySize >= 1 && data.familySize <= 50 &&
+             isStringBounded(data.aidType, 1, 120) &&
+             isStringBounded(data.quantity, 1, 120) &&
+             isOptionalStringBounded(data, 'location', 200) &&
+             isOptionalStringBounded(data, 'distributionDate', 40) &&
+             isOptionalStringBounded(data, 'proofPhotoUrl', 500) &&
+             isOptionalStringBounded(data, 'verifiedBy', 100) &&
+             data.status in ['pending', 'verified', 'distributed'] &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- Collection Match Blocks ---
+
+    match /organizations/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && docId == orgId() && isValidOrganization(incoming()) && isSuperAdmin();
+      allow update: if isSignedIn() && docId == orgId() && isValidOrganization(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       isAdmin();
+      allow delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'name', 'email', 'phone', 'organizationId', 'role', 'permissions', 'status', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'name', 'email', 'phone', 'photoURL', 'fcmToken', 'notifyBlood', 'notifyMessages', 'notifyAnnouncements', 'organizationId', 'role', 'permissions', 'status', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming()) &&
+                       (
+                         (isSuperAdminEmail() && incoming().role == 'super_admin' && incoming().status == 'active') ||
+                         (incoming().role == 'member' && incoming().permissions.size() == 0 && incoming().status == 'active')
+                       );
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (isSuperAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['role', 'permissions', 'status', 'name', 'phone', 'photoURL', 'fcmToken', 'notifyBlood', 'notifyMessages', 'notifyAnnouncements', 'updatedAt'])) ||
+                         (request.auth.uid == userId &&
+                          incoming().role == existing().role &&
+                          incoming().permissions == existing().permissions &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'photoURL', 'fcmToken', 'notifyBlood', 'notifyMessages', 'notifyAnnouncements', 'updatedAt']))
+                       );
+      allow delete: if isSuperAdmin() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    match /chatDirectory/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       (request.auth.uid == userId || isSuperAdmin()) &&
+                       incoming().userId == userId &&
+                       isValidChatDirectory(incoming()) &&
+                       (isSuperAdmin() || incoming().role == 'member');
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidChatDirectory(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isSuperAdmin() ||
+                         (request.auth.uid == userId &&
+                          incoming().role == existing().role &&
+                          incoming().status == existing().status &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'photoURL', 'positionTitle', 'updatedAt']))
+                       );
+      allow delete: if isSuperAdmin() && isValidId(userId);
+    }
+
+    match /members/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(memberId) && isValidMember(incoming()) && hasPermission('manage_members');
+      allow update: if isSignedIn() && isValidId(memberId) && isValidMember(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_members');
+      allow delete: if isSignedIn() && isValidId(memberId) && hasPermission('manage_members');
+    }
+
+    match /memberPublics/{memberId} {
+      allow get: if isSignedIn() && isValidId(memberId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(memberId) && isValidMemberPublic(incoming()) && hasPermission('manage_members');
+      allow update: if isSignedIn() && isValidId(memberId) && isValidMemberPublic(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_members');
+      allow delete: if isSignedIn() && isValidId(memberId) && hasPermission('manage_members');
+    }
+
+    match /positions/{positionId} {
+      allow get: if isSignedIn() && isValidId(positionId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(positionId) && isValidPosition(incoming()) && hasPermission('manage_members');
+      allow update: if isSignedIn() && isValidId(positionId) && isValidPosition(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_members');
+      allow delete: if isSignedIn() && isValidId(positionId) && hasPermission('manage_members');
+    }
+
+    match /volunteers/{volunteerId} {
+      allow get: if isSignedIn() && isValidId(volunteerId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(volunteerId) && isValidVolunteer(incoming()) &&
+                       (hasPermission('manage_volunteers') || (incoming().userId == request.auth.uid && incoming().status == 'active'));
+      allow update: if isSignedIn() && isValidId(volunteerId) && isValidVolunteer(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_volunteers');
+      allow delete: if isSignedIn() && isValidId(volunteerId) && hasPermission('manage_volunteers');
+    }
+
+    match /services/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(serviceId) && isValidServiceCategory(incoming()) && hasPermission('manage_services');
+      allow update: if isSignedIn() && isValidId(serviceId) && isValidServiceCategory(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_services');
+      allow delete: if isSignedIn() && isValidId(serviceId) && hasPermission('manage_services');
+    }
+
+    match /serviceRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || hasPermission('manage_services'));
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || hasPermission('manage_services'));
+      allow create: if isSignedIn() && isValidId(requestId) && isValidServiceRequest(incoming()) &&
+                       incoming().userId == request.auth.uid && incoming().status == 'pending';
+      allow update: if isSignedIn() && isValidId(requestId) && isValidServiceRequest(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_services');
+      allow delete: if isSignedIn() && isValidId(requestId) && hasPermission('manage_services');
+    }
+
+    match /bloodDonors/{donorId} {
+      allow get: if isSignedIn() && isValidId(donorId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(donorId) && isValidBloodDonor(incoming()) &&
+                       (incoming().userId == request.auth.uid || hasPermission('manage_blood'));
+      allow update: if isSignedIn() && isValidId(donorId) && isValidBloodDonor(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().userId == request.auth.uid || hasPermission('manage_blood'));
+      allow delete: if isSignedIn() && isValidId(donorId) &&
+                       (existing().userId == request.auth.uid || hasPermission('manage_blood'));
+    }
+
+    match /bloodRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(requestId) && isValidBloodRequest(incoming()) &&
+                       incoming().userId == request.auth.uid && incoming().status == 'open';
+      allow update: if isSignedIn() && isValidId(requestId) && isValidBloodRequest(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         hasPermission('manage_blood') ||
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'open' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                       );
+      allow delete: if isSignedIn() && isValidId(requestId) && hasPermission('manage_blood');
+    }
+
+    match /medicalCases/{caseId} {
+      allow get: if isSignedIn() && isValidId(caseId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || hasPermission('manage_services'));
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || hasPermission('manage_services'));
+      allow create: if isSignedIn() && isValidId(caseId) && isValidMedicalCase(incoming()) &&
+                       incoming().userId == request.auth.uid && incoming().status == 'pending';
+      allow update: if isSignedIn() && isValidId(caseId) && isValidMedicalCase(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_services');
+      allow delete: if isSignedIn() && isValidId(caseId) && hasPermission('manage_services');
+    }
+
+    match /activities/{activityId} {
+      allow get: if isSignedIn() && isValidId(activityId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(activityId) && isValidActivity(incoming()) && hasPermission('manage_activities');
+      allow update: if isSignedIn() && isValidId(activityId) && isValidActivity(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_activities');
+      allow delete: if isSignedIn() && isValidId(activityId) && hasPermission('manage_activities');
+    }
+
+    match /contributions/{contributionId} {
+      allow get: if isSignedIn() && isValidId(contributionId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || hasPermission('manage_finance'));
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || hasPermission('manage_finance'));
+      allow create: if isSignedIn() && isValidId(contributionId) && isValidContribution(incoming()) && hasPermission('manage_finance');
+      allow update: if isSignedIn() && isValidId(contributionId) && isValidContribution(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_finance');
+      allow delete: if isSignedIn() && isValidId(contributionId) && hasPermission('manage_finance');
+    }
+
+    match /donations/{donationId} {
+      allow get: if isSignedIn() && isValidId(donationId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || hasPermission('manage_finance'));
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || hasPermission('manage_finance'));
+      allow create: if isSignedIn() && isValidId(donationId) && isValidDonation(incoming()) && hasPermission('manage_finance');
+      allow update: if isSignedIn() && isValidId(donationId) && isValidDonation(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_finance');
+      allow delete: if isSignedIn() && isValidId(donationId) && hasPermission('manage_finance');
+    }
+
+    match /expenses/{expenseId} {
+      allow get: if isSignedIn() && isValidId(expenseId) && existing().organizationId == orgId() &&
+                    hasPermission('manage_finance');
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     hasPermission('manage_finance');
+      allow create: if isSignedIn() && isValidId(expenseId) && isValidExpense(incoming()) && hasPermission('manage_finance');
+      allow update: if isSignedIn() && isValidId(expenseId) && isValidExpense(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_finance');
+      allow delete: if isSignedIn() && isValidId(expenseId) && hasPermission('manage_finance');
+    }
+
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(eventId) && isValidEvent(incoming()) && hasPermission('manage_notices');
+      allow update: if isSignedIn() && isValidId(eventId) && isValidEvent(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_notices');
+      allow delete: if isSignedIn() && isValidId(eventId) && hasPermission('manage_notices');
+    }
+
+    match /notices/{noticeId} {
+      allow get: if isSignedIn() && isValidId(noticeId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(noticeId) && isValidNotice(incoming()) && hasPermission('manage_notices');
+      allow update: if isSignedIn() && isValidId(noticeId) && isValidNotice(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_notices');
+      allow delete: if isSignedIn() && isValidId(noticeId) && hasPermission('manage_notices');
+    }
+
+    match /conversations/{conversationId} {
+      allow get: if isSignedIn() && isValidId(conversationId) &&
+                    existing().organizationId == orgId() &&
+                    request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     request.auth.uid in existing().participantIds;
+      allow create: if isSignedIn() && isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       request.auth.uid in incoming().participantIds;
+      allow update: if isSignedIn() && isValidId(conversationId) &&
+                       isValidConversation(incoming()) &&
+                       request.auth.uid in existing().participantIds &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'lastSenderId', 'unreadBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    match /messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) &&
+                    existing().organizationId == orgId() &&
+                    request.auth.uid in existing().participantIds;
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     request.auth.uid in existing().participantIds;
+      allow create: if isSignedIn() && isValidId(messageId) &&
+                       isValidChatMessage(incoming()) &&
+                       incoming().senderId == request.auth.uid &&
+                       request.auth.uid in incoming().participantIds;
+      allow update: if isSignedIn() && isValidId(messageId) &&
+                       isValidChatMessage(incoming()) &&
+                       request.auth.uid in existing().participantIds &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().conversationId == existing().conversationId &&
+                       incoming().participantIds == existing().participantIds &&
+                       incoming().senderId == existing().senderId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['seenBy']);
+      allow delete: if false;
+    }
+
+    match /calls/{callId} {
+      allow get: if isSignedIn() && isValidId(callId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(callId) &&
+                       isValidGroupCall(incoming()) &&
+                       incoming().hostId == request.auth.uid;
+      allow update: if isSignedIn() && isValidId(callId) &&
+                       isValidGroupCall(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().hostId == existing().hostId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         existing().hostId == request.auth.uid ||
+                         isAdmin() ||
+                         incoming().diff(existing()).affectedKeys().hasOnly(['activeParticipantIds', 'updatedAt'])
+                       );
+      allow delete: if isSignedIn() && isValidId(callId) && (existing().hostId == request.auth.uid || isAdmin());
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().organizationId == orgId() &&
+                    (existing().targetUserId == request.auth.uid || existing().targetUserId == 'ALL' || isAdmin());
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().targetUserId == request.auth.uid || existing().targetUserId == 'ALL' || isAdmin());
+      allow create: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+                       (isAdmin() || incoming().category in ['message', 'blood', 'service']);
+      allow update: if isSignedIn() && isValidId(notificationId) && isValidNotification(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().targetUserId == existing().targetUserId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (existing().targetUserId == request.auth.uid || existing().targetUserId == 'ALL') &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['readBy']);
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    match /aiUsage/{usageId} {
+      allow get: if isSignedIn() && isValidId(usageId) && (
+                    usageId.matches('^' + request.auth.uid + '_[0-9]{8}$') ||
+                    (resource != null && existing().organizationId == orgId() && (existing().userId == request.auth.uid || isAdmin()))
+                  );
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(usageId) &&
+                       usageId == request.auth.uid + '_' + incoming().dateKey &&
+                       isValidAiUsage(incoming()) &&
+                       incoming().userId == request.auth.uid;
+      allow update: if isSignedIn() && isValidId(usageId) &&
+                       isValidAiUsage(incoming()) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().dateKey == existing().dateKey &&
+                       incoming().createdAt == existing().createdAt;
+      allow delete: if false;
+    }
+
+    match /volunteerPublics/{volunteerId} {
+      allow get: if isSignedIn() && isValidId(volunteerId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(volunteerId) && isValidVolunteerPublic(incoming()) && hasPermission('manage_volunteers');
+      allow update: if isSignedIn() && isValidId(volunteerId) && isValidVolunteerPublic(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_volunteers');
+      allow delete: if isSignedIn() && isValidId(volunteerId) && hasPermission('manage_volunteers');
+    }
+
+    match /zakatRecords/{recordId} {
+      allow get: if isSignedIn() && isValidId(recordId) && existing().organizationId == orgId() &&
+                    (existing().userId == request.auth.uid || hasPermission('manage_finance'));
+      allow list: if isSignedIn() && existing().organizationId == orgId() &&
+                     (existing().userId == request.auth.uid || hasPermission('manage_finance'));
+      allow create: if isSignedIn() && isValidId(recordId) && isValidZakatRecord(incoming()) &&
+                       incoming().userId == request.auth.uid && incoming().status == 'pledged';
+      allow update: if isSignedIn() && isValidId(recordId) && isValidZakatRecord(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       hasPermission('manage_finance');
+      allow delete: if isSignedIn() && isValidId(recordId) && hasPermission('manage_finance');
+    }
+
+    match /reliefDistributions/{distId} {
+      allow get: if isSignedIn() && isValidId(distId) && existing().organizationId == orgId();
+      allow list: if isSignedIn() && existing().organizationId == orgId();
+      allow create: if isSignedIn() && isValidId(distId) && isValidReliefDistribution(incoming()) &&
+                       incoming().userId == request.auth.uid && incoming().status == 'pending';
+      allow update: if isSignedIn() && isValidId(distId) && isValidReliefDistribution(incoming()) &&
+                       incoming().organizationId == existing().organizationId &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (hasPermission('manage_activities') || hasPermission('manage_services'));
+      allow delete: if isSignedIn() && isValidId(distId) &&
+                       (hasPermission('manage_activities') || hasPermission('manage_services'));
+    }
+  }
+}

@@ -1,0 +1,590 @@
+{
+  "entities": {
+    "Organization": {
+      "title": "Organization",
+      "description": "Organization metadata and real-time aggregate counters for মারফতি সংগঠন",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "name": { "type": "string" },
+        "tagline": { "type": "string" },
+        "motto": { "type": "string" },
+        "superAdminUid": { "type": "string" },
+        "totalMembers": { "type": "integer" },
+        "totalVolunteers": { "type": "integer" },
+        "activeServices": { "type": "integer" },
+        "completedActivities": { "type": "integer" },
+        "openBloodRequests": { "type": "integer" },
+        "totalContributions": { "type": "number" },
+        "totalDonations": { "type": "number" },
+        "totalExpenses": { "type": "number" },
+        "currentBalance": { "type": "number" },
+        "dailyGeminiLimit": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp" }
+      },
+      "required": ["organizationId", "name", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and RBAC role/permissions",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "organizationId": { "type": "string" },
+        "role": { "type": "string", "enum": ["member", "admin", "super_admin"] },
+        "permissions": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "inactive", "pending"] },
+        "fcmToken": { "type": "string" },
+        "notifyBlood": { "type": "boolean" },
+        "notifyMessages": { "type": "boolean" },
+        "notifyAnnouncements": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "email", "phone", "organizationId", "role", "permissions", "status", "createdAt", "updatedAt"]
+    },
+    "ChatDirectoryEntry": {
+      "title": "ChatDirectoryEntry",
+      "description": "Non-PII directory entry for member lookup and 1:1 messaging",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "positionTitle": { "type": "string" },
+        "role": { "type": "string", "enum": ["member", "admin", "super_admin"] },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "organizationId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "role", "status", "organizationId", "createdAt", "updatedAt"]
+    },
+    "Member": {
+      "title": "Member",
+      "description": "Organization member record with PII protected to admin or owner",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "position": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "address": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "name", "phone", "bloodGroup", "position", "joiningDate", "status", "createdAt", "updatedAt"]
+    },
+    "MemberPublicProfile": {
+      "title": "MemberPublicProfile",
+      "description": "Non-PII member card visible to signed-in organization members",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "position": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "name", "bloodGroup", "position", "status", "createdAt", "updatedAt"]
+    },
+    "Position": {
+      "title": "Position",
+      "description": "Organization hierarchy position",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "rank": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "rank", "createdAt", "updatedAt"]
+    },
+    "Volunteer": {
+      "title": "Volunteer",
+      "description": "Volunteer record with contact details",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "phone": { "type": "string" },
+        "skills": { "type": "string" },
+        "availability": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "name", "phone", "skills", "availability", "bloodGroup", "joiningDate", "status", "createdAt", "updatedAt"]
+    },
+    "ServiceCategory": {
+      "title": "ServiceCategory",
+      "description": "Humanitarian service category managed by Admin",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "titleBn": { "type": "string" },
+        "description": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "active": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "titleBn", "iconKey", "active", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "ServiceRequest": {
+      "title": "ServiceRequest",
+      "description": "Member or beneficiary request for humanitarian service",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "serviceId": { "type": "string" },
+        "serviceTitle": { "type": "string" },
+        "details": { "type": "string" },
+        "location": { "type": "string" },
+        "contactPhone": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "in_progress", "completed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "requesterName", "serviceTitle", "details", "contactPhone", "status", "createdAt", "updatedAt"]
+    },
+    "BloodDonor": {
+      "title": "BloodDonor",
+      "description": "Registered blood donor in the organization",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "donorName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "phone": { "type": "string" },
+        "donationCount": { "type": "integer" },
+        "lastDonation": { "type": "string" },
+        "available": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "donorName", "bloodGroup", "phone", "donationCount", "available", "createdAt", "updatedAt"]
+    },
+    "BloodRequest": {
+      "title": "BloodRequest",
+      "description": "Blood donation request for a patient",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "hospital": { "type": "string" },
+        "location": { "type": "string" },
+        "requiredDate": { "type": "string" },
+        "units": { "type": "integer" },
+        "contact": { "type": "string" },
+        "urgency": { "type": "string", "enum": ["normal", "urgent", "critical"] },
+        "status": { "type": "string", "enum": ["open", "fulfilled", "cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "patientName", "bloodGroup", "hospital", "location", "requiredDate", "units", "contact", "urgency", "status", "createdAt", "updatedAt"]
+    },
+    "MedicalCase": {
+      "title": "MedicalCase",
+      "description": "Protected medical assistance case",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "patientName": { "type": "string" },
+        "diagnosis": { "type": "string" },
+        "hospital": { "type": "string" },
+        "estimatedCost": { "type": "number" },
+        "contactPhone": { "type": "string" },
+        "documentUrl": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "approved", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "patientName", "diagnosis", "hospital", "estimatedCost", "contactPhone", "status", "createdAt", "updatedAt"]
+    },
+    "Activity": {
+      "title": "Activity",
+      "description": "Humanitarian activity or project",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "date": { "type": "string" },
+        "location": { "type": "string" },
+        "participants": { "type": "integer" },
+        "beneficiaries": { "type": "integer" },
+        "budget": { "type": "number" },
+        "status": { "type": "string", "enum": ["ongoing", "completed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "description", "category", "date", "location", "participants", "beneficiaries", "budget", "status", "createdAt", "updatedAt"]
+    },
+    "Contribution": {
+      "title": "Contribution",
+      "description": "Member monthly/periodic financial contribution",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "expectedAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "dueAmount": { "type": "number" },
+        "month": { "type": "string" },
+        "paymentDate": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "memberName", "expectedAmount", "paidAmount", "dueAmount", "month", "paymentDate", "paymentMethod", "createdAt", "updatedAt"]
+    },
+    "Donation": {
+      "title": "Donation",
+      "description": "External or member donation record",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "donorName": { "type": "string" },
+        "amount": { "type": "number" },
+        "purpose": { "type": "string" },
+        "paymentMethod": { "type": "string" },
+        "donationDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "donorName", "amount", "purpose", "paymentMethod", "donationDate", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Organization humanitarian or operational expense",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amount": { "type": "number" },
+        "expenseDate": { "type": "string" },
+        "approvedBy": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "category", "amount", "expenseDate", "approvedBy", "createdAt", "updatedAt"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Organization meeting or upcoming event",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "eventType": { "type": "string", "enum": ["meeting", "event", "activity_update"] },
+        "date": { "type": "string" },
+        "time": { "type": "string" },
+        "location": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "description", "eventType", "date", "location", "createdAt", "updatedAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Official notice or announcement",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "noticeType": { "type": "string", "enum": ["notice", "announcement", "meeting", "event", "activity_update"] },
+        "authorName": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "body", "noticeType", "authorName", "pinned", "createdAt", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "1:1 member conversation metadata",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "participantNames": { "type": "object" },
+        "participantPhotos": { "type": "object" },
+        "lastMessage": { "type": "string" },
+        "lastSenderId": { "type": "string" },
+        "unreadBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "participantIds", "lastMessage", "lastSenderId", "unreadBy", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Individual message inside a 1:1 conversation",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "conversationId": { "type": "string" },
+        "participantIds": { "type": "array" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "text": { "type": "string" },
+        "imageUrl": { "type": "string" },
+        "seenBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "conversationId", "participantIds", "senderId", "senderName", "seenBy", "createdAt"]
+    },
+    "GroupCall": {
+      "title": "GroupCall",
+      "description": "Real-time group audio/video call room state",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "title": { "type": "string" },
+        "hostId": { "type": "string" },
+        "hostName": { "type": "string" },
+        "callType": { "type": "string", "enum": ["audio", "video"] },
+        "activeParticipantIds": { "type": "array" },
+        "status": { "type": "string", "enum": ["active", "ended"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "title", "hostId", "hostName", "callType", "activeParticipantIds", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "In-app notification for messages, blood requests, notices, payments, and announcements",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["message", "blood", "notice", "event", "service", "payment", "announcement"] },
+        "readBy": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "targetUserId", "title", "body", "category", "readBy", "createdAt"]
+    },
+    "AiDailyUsage": {
+      "title": "AiDailyUsage",
+      "description": "Per-user daily Gemini and Ollama message quota counters",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "dateKey": { "type": "string" },
+        "geminiCount": { "type": "integer" },
+        "ollamaCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "dateKey", "geminiCount", "ollamaCount", "createdAt", "updatedAt"]
+    },
+    "VolunteerPublicProfile": {
+      "title": "VolunteerPublicProfile",
+      "description": "Public-safe volunteer roster profile without PII phone numbers",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "name": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "skills": { "type": "string" },
+        "availability": { "type": "string" },
+        "bloodGroup": { "type": "string" },
+        "joiningDate": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "inactive"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "name", "skills", "availability", "status", "createdAt", "updatedAt"]
+    },
+    "ZakatRecord": {
+      "title": "ZakatRecord",
+      "description": "Zakat, Sadaqah, or Fitrah calculation pledge and verification record",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "donorName": { "type": "string" },
+        "category": { "type": "string", "enum": ["zakat", "sadaqah", "fitrah"] },
+        "netWealth": { "type": "number" },
+        "calculatedZakat": { "type": "number" },
+        "amount": { "type": "number" },
+        "notes": { "type": "string" },
+        "status": { "type": "string", "enum": ["pledged", "verified"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "donorName", "category", "netWealth", "calculatedZakat", "amount", "status", "createdAt", "updatedAt"]
+    },
+    "ReliefDistribution": {
+      "title": "ReliefDistribution",
+      "description": "Relief distribution and beneficiary verification audit record",
+      "type": "object",
+      "properties": {
+        "organizationId": { "type": "string" },
+        "userId": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "beneficiaryName": { "type": "string" },
+        "contactSuffix": { "type": "string" },
+        "familySize": { "type": "integer" },
+        "aidType": { "type": "string" },
+        "quantity": { "type": "string" },
+        "location": { "type": "string" },
+        "distributionDate": { "type": "string" },
+        "proofPhotoUrl": { "type": "string" },
+        "verifiedBy": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "verified", "distributed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organizationId", "userId", "reporterName", "beneficiaryName", "familySize", "aidType", "quantity", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/organizations/{orgId}": {
+      "schema": { "$ref": "#/entities/Organization" },
+      "description": "Organization metadata and aggregate dashboard counters"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and RBAC roles/permissions"
+    },
+    "/chatDirectory/{userId}": {
+      "schema": { "$ref": "#/entities/ChatDirectoryEntry" },
+      "description": "Public-safe member directory for messaging and role listing"
+    },
+    "/members/{memberId}": {
+      "schema": { "$ref": "#/entities/Member" },
+      "description": "Full member records with protected PII"
+    },
+    "/memberPublics/{memberId}": {
+      "schema": { "$ref": "#/entities/MemberPublicProfile" },
+      "description": "Non-PII member directory cards"
+    },
+    "/positions/{positionId}": {
+      "schema": { "$ref": "#/entities/Position" },
+      "description": "Organization leadership and committee positions"
+    },
+    "/volunteers/{volunteerId}": {
+      "schema": { "$ref": "#/entities/Volunteer" },
+      "description": "Volunteer records"
+    },
+    "/services/{serviceId}": {
+      "schema": { "$ref": "#/entities/ServiceCategory" },
+      "description": "Dynamic humanitarian service categories"
+    },
+    "/serviceRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/ServiceRequest" },
+      "description": "User service assistance requests"
+    },
+    "/bloodDonors/{donorId}": {
+      "schema": { "$ref": "#/entities/BloodDonor" },
+      "description": "Registered blood donors"
+    },
+    "/bloodRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/BloodRequest" },
+      "description": "Urgent and routine blood requests"
+    },
+    "/medicalCases/{caseId}": {
+      "schema": { "$ref": "#/entities/MedicalCase" },
+      "description": "Protected medical assistance cases"
+    },
+    "/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/Activity" },
+      "description": "Humanitarian activities (ongoing and completed)"
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/Contribution" },
+      "description": "Member financial contributions"
+    },
+    "/donations/{donationId}": {
+      "schema": { "$ref": "#/entities/Donation" },
+      "description": "Received donations"
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Organization expenses"
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/Event" },
+      "description": "Meetings and events"
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Notices and announcements"
+    },
+    "/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "1:1 member conversations"
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages inside conversations"
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/GroupCall" },
+      "description": "Group audio and video call rooms"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "In-app notifications"
+    },
+    "/aiUsage/{usageId}": {
+      "schema": { "$ref": "#/entities/AiDailyUsage" },
+      "description": "Daily AI message counts per user"
+    },
+    "/volunteerPublics/{volunteerId}": {
+      "schema": { "$ref": "#/entities/VolunteerPublicProfile" },
+      "description": "Public-safe volunteer roster entries"
+    },
+    "/zakatRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/ZakatRecord" },
+      "description": "Member Zakat, Sadaqah, and Fitrah pledges"
+    },
+    "/reliefDistributions/{distId}": {
+      "schema": { "$ref": "#/entities/ReliefDistribution" },
+      "description": "Relief distribution beneficiary verification tracker"
+    }
+  }
+}

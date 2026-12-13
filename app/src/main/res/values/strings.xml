@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">মারফতি সংগঠন</string>
+    <string name="org_tagline">মারেফতের নিয়ে ভুল বিষয়গুলো মাথা থেকে ঝেড়ে ফেলুন নতুন মারফতে ঢুকে পড়ুন।</string>
+    <string name="org_motto">মানুষের পাশে, মানবতার জন্য</string>
+    <string name="nav_home">হোম</string>
+    <string name="nav_services">সেবা</string>
+    <string name="nav_activities">কার্যক্রম</string>
+    <string name="nav_notices">নোটিশ</string>
+    <string name="nav_profile">প্রোফাইল</string>
+    <string name="sign_in_google">Google দিয়ে প্রবেশ করুন</string>
+    <string name="loading_label">লোড হচ্ছে…</string>
+    <string name="cd_org_logo">মারফতি সংগঠন লোগো</string>
+    <string name="default_notification_channel_id">channel_admin_announcements</string>
+    <string name="channel_blood_name">জরুরি রক্তের অনুরোধ</string>
+    <string name="channel_blood_desc">রক্তদান ও জরুরি রক্তের প্রয়োজনের তাৎক্ষণিক সতর্কবার্তা</string>
+    <string name="channel_messages_name">সরাসরি বার্তা</string>
+    <string name="channel_messages_desc">সদস্যদের সাথে ১:১ চ্যাট ও সরাসরি বার্তার নোটিফিকেশন</string>
+    <string name="channel_announcements_name">অ্যাডমিন ঘোষণা ও নোটিশ</string>
+    <string name="channel_announcements_desc">সংগঠনের সরকারি ঘোষণা, নোটিশ ও ইভেন্ট আপডেট</string>
+</resources>
